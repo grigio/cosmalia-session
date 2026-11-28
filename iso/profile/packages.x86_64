@@ -11,7 +11,6 @@ mkinitcpio-archiso
 archlinux-keyring
 cachyos-keyring
 linux-firmware
-syslinux
 
 # --- Cosmalia session (local [cosmalia] repo, built by ../build.sh) --------
 cosmalia-session
@@ -24,6 +23,7 @@ cosmic-icon-theme
 # --- requested desktop apps ------------------------------------------------
 alacritty
 brave-origin-bin
+nautilus
 
 # --- tools used by the copied cosmic-comp shortcuts ------------------------
 playerctl

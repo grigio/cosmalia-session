@@ -22,6 +22,7 @@ SUDO=(); (( EUID == 0 )) || SUDO=(sudo)
 command -v makepkg >/dev/null || { echo "makepkg not found" >&2; exit 1; }
 command -v repo-add >/dev/null || { echo "repo-add not found (install pacman)" >&2; exit 1; }
 command -v mkarchiso >/dev/null || { echo "mkarchiso not found (install archiso)" >&2; exit 1; }
+command -v limine >/dev/null || { echo "limine not found (install limine)" >&2; exit 1; }
 
 mkdir -p "$REPO_DIR" "$OUT_DIR"
 # mkarchiso uses _run_once markers in the work dir; reuse would silently skip
@@ -126,6 +127,17 @@ ls -1 "$REPO_DIR"/*.pkg.tar.zst | sed 's|.*/|    |'
 # ---------------------------------------------------------------------------
 log "Running mkarchiso (work: $WORK_DIR, output: $OUT_DIR)"
 "${SUDO[@]}" env "PATH=$PATH" mkarchiso -v -w "$WORK_DIR" -o "$OUT_DIR" "$PROFILE"
+
+# ---------------------------------------------------------------------------
+# 5. Make the image isohybrid-bootable from USB on BIOS firmware.
+#    mkarchiso embeds Limine's BIOS/UEFI El Torito images (see
+#    profile/limine/); this writes Limine's MBR stage as well, so the same
+#    ISO also boots when written raw to a stick.
+# ---------------------------------------------------------------------------
+iso="$(find "$OUT_DIR" -maxdepth 1 -name '*.iso' -print -quit)"
+[[ -n "$iso" ]] || { echo "mkarchiso produced no ISO in $OUT_DIR" >&2; exit 1; }
+log "Installing Limine BIOS stage into $(basename "$iso")"
+"${SUDO[@]}" limine bios-install "$iso"
 
 echo
 log "Finished. ISO files:"

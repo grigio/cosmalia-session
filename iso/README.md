@@ -3,13 +3,22 @@
 A minimal, CachyOS-based live ISO that boots straight into the Cosmalia
 desktop (`cosmic-comp-traffic` compositor + Noctalia shell).
 
+> This image requires a CPU with **x86-64-v3 (AVX2)**. On older CPUs Limine
+> starts, the kernel loads, and init then dies with `SIGILL`, so the machine
+> reboots with no visible error. See the
+> [CPU compatibility section](../README.md#cpu-compatibility--x86-64-v3--avx2-required)
+> for how to check your hardware.
+
 ## What is in it
 
 - Mainline CachyOS kernel (`linux-cachyos`) with an archiso initramfs and CPU microcode
+- **Limine** boots the live ISO on both UEFI and BIOS (El Torito plus an
+  isohybrid MBR for USB sticks); the installed system uses Limine too
 - CachyOS/Arch repos configured in the live system
 - `cosmalia-session` and `cosmic-comp-traffic` built from the local source
   trees (`../` and `~/Code/cosmic-comp-traffic`)
-- Noctalia, portals, pipewire/wireplumber, polkit, NetworkManager, foot
+- Noctalia, portals, pipewire/wireplumber, polkit, NetworkManager, Alacritty,
+  Nautilus (file manager), Brave
 - greetd + gtkgreet (in `cage`) as the login manager: `initial_session`
   autologins `liveuser` into Cosmalia, logging out returns to the GTK greeter
   with Cosmalia preselected (`/etc/greetd/config.toml`)
@@ -19,14 +28,14 @@ desktop (`cosmic-comp-traffic` compositor + Noctalia shell).
   (UEFI and BIOS), with a normal non-archiso initramfs generated on install
 - No KDE/GNOME; Noctalia settings are sanitised (no user paths or plugins) and
   the current user's cosmic-comp shortcuts are shipped in skel
-- Trimmed: no `foot` (Alacritty is the terminal), no qemu-guest-agent, no
-  remote-fs or p11-kit socket; the buggy cosmic portal backend and the
-  keyring prompter are disabled via D-Bus stubs
+- Trimmed: no `foot` (Alacritty is the terminal), no remote-fs or p11-kit
+  socket; the buggy cosmic portal backend and the keyring prompter are
+  disabled via D-Bus stubs
 
 ## Build
 
 ```sh
-# host needs: archiso mkinitcpio-archiso squashfs-tools grub curl
+# host needs: archiso mkinitcpio-archiso squashfs-tools limine curl
 ./build.sh
 ```
 

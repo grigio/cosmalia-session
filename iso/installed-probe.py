@@ -57,7 +57,7 @@ def main():
         ("live sudoers removed", "ls /etc/sudoers.d/99-liveuser 2>&1 || echo REMOVED"),
         ("initramfs preset", "grep -E 'PRESETS|kver' /etc/mkinitcpio.d/linux-cachyos.preset"),
         ("desktop processes", "pgrep -a 'cosmic-comp|noctalia|greetd' | head -6 || true"),
-        ("packages", "pacman -Q cosmalia-session cosmic-comp-traffic noctalia limine 2>/dev/null"),
+        ("packages", "pacman -Q cosmalia-session cosmic-comp-traffic noctalia limine nautilus 2>/dev/null"),
     ]
     for label, command in checks:
         say(f"--- {label} ---")

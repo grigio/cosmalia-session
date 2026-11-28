@@ -21,10 +21,11 @@ gh release download --latest -R grigio/cosmalia-session -p '*.iso' -D /tmp/cosma
 # then flash /tmp/cosmalia-iso/*.iso to a USB stick, or boot the ISO in a VM
 ```
 
-The boot menu offers three entries: **Cosmalia Live (CachyOS)** (autologin as
-`liveuser`), **Cosmalia Live (Intel Panther Lake)** with Intel GPU/Wi-Fi
-workarounds, and **Cosmalia Live (nomodeset fallback)** if the desktop fails to
-start. Logging out returns to the greetd greeter with Cosmalia preselected.
+The **Limine** boot menu (UEFI and BIOS) offers three entries: **Cosmalia Live
+(CachyOS)** (autologin as `liveuser`), **Cosmalia Live (Intel Panther Lake)**
+with Intel GPU/Wi-Fi workarounds, and **Cosmalia Live (nomodeset fallback)** if
+the desktop fails to start. Logging out returns to the greetd greeter with
+Cosmalia preselected.
 
 The ISO ships the **CachyOS installer** (Calamares) in offline mode: it installs
 this exact live environment to disk, with no downloads or extra packages. Pick
@@ -32,10 +33,41 @@ this exact live environment to disk, with no downloads or extra packages. Pick
 system boots with **Limine** on both UEFI and BIOS. See
 [iso/README.md](iso/README.md) for the full package list and QEMU test commands.
 
+### CPU compatibility — x86-64-v3 / AVX2 required
+
+The CachyOS kernel and packages in this ISO are built for **x86-64-v3**. That
+level requires AVX2 (plus BMI1/BMI2, FMA, MOVBE and LZCNT). Older CPUs can
+still run Limine and load the kernel, but the first v3-optimised program in the
+initramfs dies with `SIGILL`. The symptom is a menu, a brief "Loading kernel",
+then an immediate reboot with no readable error — it looks like a bootloader
+bug, but GRUB/syslinux behave exactly the same way. This is why the ISO does not
+boot on older hardware such as Bay Trail, Cherry Trail, Sandy Bridge or Ivy
+Bridge Chromebooks; Haswell/Ryzen and newer are fine.
+
+Check your CPU **before flashing** (from any working Linux on that machine):
+
+```sh
+# simplest: AVX2 is the headline requirement
+grep -qw avx2 /proc/cpuinfo && echo 'x86-64-v3 likely OK' || echo 'NOT SUPPORTED'
+
+# definitive: glibc lists the ISA levels your CPU+kernel support
+/lib/ld-linux-x86-64.so.2 --help | grep 'x86-64-v'
+#   x86-64-v4
+#   x86-64-v3 (supported, searched)   <- this line must say "supported"
+#   x86-64-v2 (supported, searched)
+```
+
+On Windows, check AVX2 in HWiNFO/CPU-Z; on macOS,
+`sysctl -a | grep -i avx2`. If the CPU lacks `x86-64-v3`, this ISO — and CachyOS
+v3 packages in general — cannot run on it. Use a v1 distro such as plain Arch
+Linux and install `cosmalia-session` there (the session package itself is
+`any`; use upstream `cosmic-comp` instead of the v3 `cosmic-comp-traffic`
+build), or use a newer machine.
+
 <details>
 <summary>Build the ISO yourself</summary>
 
-The host needs `archiso`, `mkinitcpio-archiso`, `squashfs-tools`, `grub` and
+The host needs `archiso`, `mkinitcpio-archiso`, `squashfs-tools`, `limine` and
 `curl` (the build also fetches Boost 1.91 into `local-repo/` for Calamares):
 
 ```sh

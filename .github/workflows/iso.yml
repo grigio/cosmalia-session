@@ -34,7 +34,7 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed --disable-download-timeout \
             git github-cli sudo base-devel archiso mkinitcpio-archiso \
-            squashfs-tools grub dosfstools mtools libisoburn
+            squashfs-tools limine dosfstools mtools libisoburn
 
       - name: Checkout (with tags for pkgver/pkgrel)
         uses: actions/checkout@v6

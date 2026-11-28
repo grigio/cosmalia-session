@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034
 
+# Custom mkarchiso boot modes (must be sourced before mkarchiso validates the
+# bootmodes array above).
+# shellcheck source=limine/mkarchiso-limine.sh
+# shellcheck disable=SC1091
+. "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/limine/mkarchiso-limine.sh"
+
 # Cosmalia live ISO — CachyOS base, minimal COSMIC/Noctalia desktop.
 iso_name="cosmalia-cachyos"
 iso_label="COSMALIA_$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y%m)"
@@ -8,7 +14,10 @@ iso_publisher="Cosmalia <https://github.com/grigio/cosmalia-session>"
 iso_application="Cosmalia Live (CachyOS)"
 iso_version="$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y.%m.%d)"
 install_dir="cosmalia"
-bootmodes=('bios.syslinux' 'uefi.grub')
+# archiso has no built-in Limine mode; these are defined in
+# limine/mkarchiso-limine.sh (sourced above).  The same Limine menu and
+# bootloader files serve both firmware types.
+bootmodes=('bios.limine' 'uefi.limine')
 arch="x86_64"
 pacman_conf="pacman.conf"
 airootfs_image_type="squashfs"
