@@ -1,0 +1,34 @@
+# AGENTS.md
+
+## What this project is
+
+Cosmalia is an opinionated, minimal Wayland desktop session. It starts exactly
+three things: the `cosmic-comp` compositor (from the `cosmic-comp-traffic`
+fork), the Noctalia shell and `cosmic-settings-daemon`. Portals, PipeWire and
+the rest come up on demand. The goal is a small, fast desktop under 400 MB RAM.
+
+This repository contains:
+
+- `files/` and `scripts/`: the session launcher, XDG session entry, systemd
+  user units, portal configuration and the opt-in greeter helper.
+- `PKGBUILD`, `cosmalia-session.spec`, `flake.nix`/`packages/`: Arch, Fedora
+  and Nix packaging. The session files themselves are architecture-independent.
+- `iso/`: an archiso-based CachyOS live ISO that boots straight into the
+  desktop, ships the offline Calamares installer, and uses Limine on both UEFI
+  and BIOS. `iso/build.sh` builds it; the `iso/*.sh` and `iso/*-probe.py`
+  scripts test it in QEMU.
+- `.github/workflows/`: lint, package and release automation. Tag pushes
+  (`v<version>`) publish packages and attach the ISO to the GitHub release.
+
+## Invariants to respect
+
+- `VERSION` is the single source of truth for releases. The PKGBUILD fallback,
+  Nix version and release tag must match it.
+- Keep the session minimal — do not add always-running services or pull the
+  buggy `xdg-desktop-portal-cosmic` backend back in.
+- Installing the package must not silently change the user's greeter config;
+  `cosmalia-session-default` is the explicit opt-in.
+- The ISO is a CachyOS x86-64-v3 image; its kernel and userland require AVX2.
+  See the compatibility notes in `README.md` before changing the base.
+- Generated outputs under `iso/out/`, `iso/local-repo/` and `iso/test-results/`
+  are build/test artifacts, not source.
