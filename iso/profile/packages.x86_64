@@ -59,6 +59,12 @@ dbus
 pipewire
 wireplumber
 
+# --- compressed swap / OOM protection --------------------------------------
+# zram + oomd give the 400 MB target headroom. On current Arch/CachyOS oomd
+# ships inside the base `systemd` package (no systemd-oomd package exists);
+# the airootfs unit symlink below enables it.
+zram-generator
+
 # --- small userspace that makes the live session usable --------------------
 adwaita-icon-theme
 ttf-dejavu

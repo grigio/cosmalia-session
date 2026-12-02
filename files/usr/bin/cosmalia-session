@@ -16,7 +16,8 @@
 #                                   screen, idle/suspend, polkit agent, MPRIS,
 #                                   screensaver; supervised by systemd
 #   cosmic-settings-daemon.service  cosmic-config watchers; supervised
-#   xdg-desktop-portal + wlr impl (restarted below, see the comment)
+#   xdg-desktop-portal + wlr impl (D-Bus activated; shipped drop-ins make them
+#                                   stop with the session, no restart needed)
 # Already covered without starting anything here:
 #   xdg-desktop-portal-gtk          file dialogs (cosmalia-portals.conf);
 #                                   D-Bus activated, PartOf=graphical-session
@@ -52,19 +53,43 @@ export XCURSOR_SIZE="${XCURSOR_SIZE:-24}"
 export PATH="$HOME/.local/bin:/usr/local/bin:$PATH"
 
 # Optional per-user configuration (plain KEY=VALUE, no shell is sourced).
-# Only consulted when the greeter (or the user manager) did not export the
-# variable already, so an explicit environment setting always wins.
+# Each key is consulted only when the greeter (or the user manager) did not
+# export it already, so an explicit environment setting always wins.
 config=${XDG_CONFIG_HOME:-$HOME/.config}/cosmalia/session.conf
-if [ -z "${COSMALIA_NO_XWAYLAND+x}" ] && [ -r "$config" ]; then
+if [ -r "$config" ]; then
     while IFS='=' read -r key value; do
         case $key in
             COSMALIA_NO_XWAYLAND)
-                case $value in
-                    0|1) COSMALIA_NO_XWAYLAND=$value ;;
-                esac
+                if [ -z "${COSMALIA_NO_XWAYLAND+x}" ]; then
+                    case $value in
+                        0|1) COSMALIA_NO_XWAYLAND=$value ;;
+                    esac
+                fi
+                ;;
+            COSMALIA_NO_AT_SPI)
+                if [ -z "${COSMALIA_NO_AT_SPI+x}" ]; then
+                    case $value in
+                        0|1) COSMALIA_NO_AT_SPI=$value ;;
+                    esac
+                fi
                 ;;
         esac
     done <"$config"
+fi
+
+# The AT-SPI accessibility bus is started on demand by GTK/Qt apps and brings
+# a second D-Bus broker plus a registry. Opting out saves a little RAM and
+# wakeups but disables assistive technology, so it is off by default.
+session_env="WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE XDG_RUNTIME_DIR PATH"
+case ${COSMALIA_NO_AT_SPI:-0} in
+    1)
+        export NO_AT_BRIDGE=1
+        export QT_ACCESSIBILITY=0
+        ;;
+esac
+# Also forward an inherited opt-out from the greeter.
+if [ -n "${NO_AT_BRIDGE:-}${QT_ACCESSIBILITY:-}" ]; then
+    session_env="$session_env NO_AT_BRIDGE QT_ACCESSIBILITY"
 fi
 
 if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
@@ -93,10 +118,11 @@ for bin in "$comp" "$noctalia" "$settingsd"; do
     fi
 done
 
-# Check for traffic-light compositor via binary probe (works regardless of
-# package name or install method). The patched build exports a version string
-# containing "traffic" or we can check for the decoration symbols.
-if ! strings "$comp" 2>/dev/null | grep -q "traffic"; then
+# Cheap check for the traffic-light compositor (works regardless of package
+# name or install method). `grep -a -m 1` stops at the first match: scanning
+# the whole 32 MB binary through `strings` costs ~135 ms on an unpatched build,
+# while this stays around 10 ms.
+if ! /usr/bin/grep -a -q -m 1 traffic "$comp" 2>/dev/null; then
     say "warning: cosmic-comp-traffic not detected, /usr/bin/cosmic-comp may be unpatched"
     say "reinstall cosmic-comp-traffic from https://github.com/grigio/cosmic-comp-traffic/releases"
 fi
@@ -136,16 +162,13 @@ comp_pid=$!
 
 # Signal handler: map signal to correct exit code (128 + signo)
 cleanup() {
-    # Stopping cosmalia-session.target stops noctalia.service and
-    # cosmic-settings-daemon.service: both are PartOf= it and have a short
-    # TimeoutStopSec. Blocking (with a timeout) gives them a chance to exit
-    # before logind tears down the scope.
+    # cosmalia-session.target stops the shell, settings daemon and both
+    # portals (the latter via shipped drop-ins); all have a short
+    # TimeoutStopSec. Blocking with a timeout gives them time to exit before
+    # logind tears down the scope. Stopping graphical-session.target as well
+    # catches portals started before the drop-ins were installed.
     /usr/bin/timeout 10 /usr/bin/systemctl --user stop cosmalia-session.target \
         >>"$log" 2>&1 || true
-    # Restart the wlr portal to avoid a stale WAYLAND_DISPLAY. It serves
-    # ScreenCast/Screenshot; FileChooser is D-Bus activated in the GTK backend.
-    /usr/bin/timeout 5 /usr/bin/systemctl --user stop \
-        org.freedesktop.impl.portal.desktop.wlr.service >>"$log" 2>&1 || true
     /usr/bin/timeout 10 /usr/bin/systemctl --user stop graphical-session.target \
         >>"$log" 2>&1 || true
 }
@@ -203,34 +226,49 @@ if [ -n "$sock" ]; then
 
     # cosmic-comp was started without any display in its environment, so
     # publish ours for portals and other D-Bus/systemd-activated services.
-    /usr/bin/dbus-update-activation-environment --systemd \
-        WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE \
-        XDG_RUNTIME_DIR PATH 2>/dev/null || true
-    /usr/bin/systemctl --user import-environment \
-        WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE \
-        XDG_RUNTIME_DIR PATH 2>/dev/null || true
+    # shellcheck disable=SC2086  # split on purpose: these are variable names
+    /usr/bin/dbus-update-activation-environment --systemd $session_env 2>/dev/null || true
+    # shellcheck disable=SC2086
+    /usr/bin/systemctl --user import-environment $session_env 2>/dev/null || true
 
-    # The package installs the session units. Reload in case the user manager
-    # survived a package upgrade and still has the old unit set cached.
-    /usr/bin/systemctl --user daemon-reload 2>/dev/null || true
+    # Reload the user manager only when its view of the units is stale: a
+    # package upgrade replaces unit files while the user manager survives.
+    # A reload is a ~170 ms D-Bus round trip, so compare mtimes against a
+    # per-session stamp instead. Ask systemd for FragmentPath so this works
+    # with FHS (/usr/lib/systemd/user) and Nix store unit directories alike.
+    reload_stamp="$XDG_RUNTIME_DIR/.cosmalia-daemon-reload"
+    fragment=$(/usr/bin/systemctl --user show -p FragmentPath --value \
+        cosmalia-session.target 2>/dev/null || true)
+    need_reload=0
+    if [ -z "$fragment" ] || [ ! -e "$reload_stamp" ]; then
+        need_reload=1
+    else
+        unit_dir=${fragment%/*}
+        for unit_file in \
+            "$fragment" \
+            "$unit_dir/noctalia.service" \
+            "$unit_dir/cosmic-settings-daemon.service" \
+            "$unit_dir/xdg-desktop-portal.service.d/cosmalia.conf" \
+            "$unit_dir/xdg-desktop-portal-wlr.service.d/cosmalia.conf" \
+            "$unit_dir/org.freedesktop.impl.portal.desktop.wlr.service.d/cosmalia.conf"; do
+            if [ -e "$unit_file" ] && [ "$unit_file" -nt "$reload_stamp" ]; then
+                need_reload=1
+                break
+            fi
+        done
+    fi
+    if [ "$need_reload" -eq 1 ]; then
+        /usr/bin/systemctl --user daemon-reload 2>/dev/null || true
+        : >"$reload_stamp"
+    fi
 
-    # xdg-desktop-portal and the wlr backend are D-Bus activated and may still
-    # be running with the previous session's WAYLAND_DISPLAY: they have no
-    # PartOf= and survive logout, so restarting them costs ~100 ms and avoids a
-    # stale socket. `restart`, not `try-restart`: when the previous compositor
-    # died the backend usually exited too, and try-restart ignores failed
-    # units — that left the portal without a backend for the whole session.
-    #
-    # xdg-desktop-portal-gtk serves FileChooser (see cosmalia-portals.conf)
-    # but is D-Bus activated and PartOf=graphical-session.target, so it is
-    # never running at this point and cannot hold a stale socket; it starts
-    # fresh on the first file dialog and stops with the session.
-    # xdg-desktop-portal-cosmic is intentionally not used: it is currently
-    # buggy, so there is no cosmic backend unit to restart here.
-    for svc in xdg-desktop-portal.service \
-        org.freedesktop.impl.portal.desktop.wlr.service; do
-        /usr/bin/systemctl --user --no-block restart "$svc" >>"$log" 2>&1 || true
-    done
+    # Portals are D-Bus activated and the drop-ins shipped with the package
+    # make them PartOf=cosmalia-session.target, so the previous session stops
+    # them at logout and they start fresh on first use with the new
+    # WAYLAND_DISPLAY above. No per-login restart is needed (the old code also
+    # used a unit name several distros no longer ship). xdg-desktop-portal-gtk
+    # is PartOf=graphical-session.target and likewise starts on first file
+    # dialog; xdg-desktop-portal-cosmic stays unused because it is buggy.
 
     # cosmalia-session.target pulls in noctalia.service and
     # cosmic-settings-daemon.service. systemd supervises them from here on:

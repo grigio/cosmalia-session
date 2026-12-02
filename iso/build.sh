@@ -97,13 +97,26 @@ filter_pacman_conf() {
 
 filter_pacman_conf /etc/pacman.conf > "$PROFILE/pacman.conf"
 # No docs/manuals/translations in the live image (saves ~370 MiB installed).
-cat >> "$PROFILE/pacman.conf" <<'EOF'
-NoExtract = usr/share/locale/*
-NoExtract = usr/share/man/*
-NoExtract = usr/share/doc/*
-NoExtract = usr/share/help/*
-NoExtract = usr/share/gtk-doc/*
-EOF
+# These must be inside [options]: appended at the end of the file they land in
+# the last repository section, where pacman ignores them with a warning.
+noextract_tmp="$PROFILE/pacman.conf.noextract"
+awk '
+  /^\[options\][[:space:]]*$/ {
+    print
+    print "NoExtract = usr/share/locale/*"
+    print "NoExtract = usr/share/man/*"
+    print "NoExtract = usr/share/doc/*"
+    print "NoExtract = usr/share/help/*"
+    print "NoExtract = usr/share/gtk-doc/*"
+    next
+  }
+  { print }
+' "$PROFILE/pacman.conf" >"$noextract_tmp"
+mv "$noextract_tmp" "$PROFILE/pacman.conf"
+grep -q '^NoExtract = usr/share/locale/\*$' "$PROFILE/pacman.conf" || {
+  echo "build.sh: failed to add NoExtract to [options] in $PROFILE/pacman.conf" >&2
+  exit 1
+}
 cat >> "$PROFILE/pacman.conf" <<EOF
 
 # Packages that are not in any CachyOS/Arch repository.
@@ -117,10 +130,28 @@ filter_pacman_conf /etc/pacman.conf > "$PROFILE/airootfs/etc/pacman.conf"
 mkdir -p "$PROFILE/airootfs/etc/pacman.d"
 cp -f /etc/pacman.d/*mirrorlist "$PROFILE/airootfs/etc/pacman.d/"
 
+# repo-add indexes every *.pkg.tar.zst in the directory, so packages left by
+# previous builds would ship in the image and slow down metadata parsing.
+# Keep only the most recently built file for each package name.
+prune_local_repo() {
+  local f name newest
+  for f in "$REPO_DIR"/*.pkg.tar.zst; do
+    [[ -e $f ]] || continue
+    name=$(basename "$f" .pkg.tar.zst | sed -E 's/-[0-9]+:.*$//; s/-[0-9][^-]*-[^-]+-[^-]+$//')
+    newest=$(find "$REPO_DIR" -maxdepth 1 -name "${name}-*.pkg.tar.zst" \
+      -printf '%T@ %p\n' | sort -rn | head -1 | cut -d' ' -f2-)
+    if [[ -n $newest && $f != "$newest" ]]; then
+      log "Pruning $(basename "$f") from the local repo (keeping $(basename "$newest"))"
+      rm -f "$f"
+    fi
+  done
+}
+prune_local_repo
+
 rm -f "$REPO_DIR/cosmalia.db.tar.gz" "$REPO_DIR/cosmalia.files.tar.gz"
 repo-add "$REPO_DIR/cosmalia.db.tar.gz" "$REPO_DIR"/*.pkg.tar.zst >/dev/null
 log "Local repository ready:"
-ls -1 "$REPO_DIR"/*.pkg.tar.zst | sed 's|.*/|    |'
+find "$REPO_DIR" -maxdepth 1 -name '*.pkg.tar.zst' -printf '    %f\n' | sort
 
 # ---------------------------------------------------------------------------
 # 4. Build the ISO.

@@ -16,9 +16,13 @@ desktop (`cosmic-comp-traffic` compositor + Noctalia shell).
   isohybrid MBR for USB sticks); the installed system uses Limine too
 - CachyOS/Arch repos configured in the live system
 - `cosmalia-session` and `cosmic-comp-traffic` built from the local source
-  trees (`../` and `~/Code/cosmic-comp-traffic`)
+  trees (`../` and `~/Code/cosmic-comp-traffic`). `build.sh` prunes older
+  versions from `local-repo/` before rebuilding the repo index, so only the
+  newest build of each package lands in the image
 - Noctalia, portals, pipewire/wireplumber, polkit, NetworkManager, Alacritty,
   Nautilus (file manager), Brave
+- zram swap (`zram-size = min(ram/2, 4096)`, zstd) with `systemd-oomd` enabled
+  in both the live and installed system
 - greetd + gtkgreet (in `cage`) as the login manager: `initial_session`
   autologins `liveuser` into Cosmalia, logging out returns to the GTK greeter
   with Cosmalia preselected (`/etc/greetd/config.toml`)
@@ -30,7 +34,19 @@ desktop (`cosmic-comp-traffic` compositor + Noctalia shell).
   the current user's cosmic-comp shortcuts are shipped in skel
 - Trimmed: no `foot` (Alacritty is the terminal), no remote-fs or p11-kit
   socket; the buggy cosmic portal backend and the keyring prompter are
-  disabled via D-Bus stubs
+  disabled via D-Bus stubs. AT-SPI is off in the live kiosk via
+  `environment.d/00-cosmalia-live.conf`. Docs, man pages and translations
+  are excluded with `NoExtract` in `[options]` (saves ~370 MiB installed;
+  the old placement in a repository section was silently ignored). The
+  live-only keyboard-layout detector and these overrides are removed by
+  `cosmalia-postinstall` when installing to disk.
+
+The Limine menu has four entries. The default three read the squashfs from the
+medium with `copytoram=n cow_spacesize=1G`; **Cosmalia Live (copy to RAM,
+faster USB)** uses `copytoram=auto cow_spacesize=2G` for slow media. The
+default keeps live RAM modest — copying the 1.7 GB image into RAM needs far
+more memory than the session itself. The kernel cmdline for all entries is in
+`profile/limine/limine.conf`.
 
 ## Build
 
@@ -60,7 +76,12 @@ Nothing is installed on the host; only `mkarchiso` runs via `sudo`.
 
 Both boot the ISO with KVM, OVMF (UEFI), QXL graphics and a serial console.
 `test.sh` uses QEMU's guest agent to verify packages/services inside the VM and
-captures screenshots of the desktop and the greetd greeter.
+captures screenshots of the desktop and the greetd greeter. It also checks
+memory: the probe sums the PSS of `cosmic-comp`, `noctalia` and
+`cosmic-settings-daemon` and fails the test if they exceed
+`COSMALIA_MEMORY_LIMIT_MIB` (default 400 MiB, raised to 600 MiB by `test.sh`
+because QXL software rendering inflates PSS). Measure the real-hardware
+figure with `../scripts/measure-memory.sh`.
 
 `test-installer.sh` attaches an empty 40 GiB virtio disk, checks that
 Calamares/Limine and the custom configuration are present, then starts

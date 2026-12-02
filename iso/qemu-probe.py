@@ -103,6 +103,7 @@ def main():
         return
 
     counter = [0]
+    failures = []
 
     def run(command, timeout=20):
         """Run a shell command on the VM and return its stdout, marker-delimited."""
@@ -147,11 +148,41 @@ def main():
         ("internet (curl)", "curl -sS --max-time 12 -o /dev/null -w 'HTTP %{http_code}\\n' https://example.com || echo FAILED"),
         ("htop", "command -v htop && htop --version | head -1"),
         ("wallpaper", "ls -l /usr/share/backgrounds/cosmalia-wallpaper.png; grep -A1 'wallpaper.default' /home/liveuser/.local/state/noctalia/settings.toml"),
-        ("memory", "free -m | head -2"),
+        # /proc/meminfo instead of `free -m`: the latter produced no output
+        # through the guest agent in earlier runs.
+        ("memory", "awk '/^(MemTotal|MemAvailable|SwapTotal|SwapFree):/ {printf \"%-12s %.0f MiB\\n\", $1, $2/1024}' /proc/meminfo"),
+        ("session RSS", "ps -eo comm=,rss= | awk '$1 ~ /^(cosmic-comp|noctalia|cosmic-settings)$/ {s+=$2} END {printf \"core three: %.0f MiB RSS\\n\", s/1024}'"),
+        ("zram / oomd", "cat /proc/swaps; systemctl is-active systemd-oomd 2>&1 || true"),
     ]
     for label, command in checks:
         say(f"--- {label} ---")
         say(run(command).strip())
+
+    # Enforce the "under 400 MB" claim on the three always-running components.
+    # PSS counts shared pages once, unlike RSS; the VM uses software rendering
+    # so this is a deliberately conservative environment for the check.
+    say("--- memory budget (core three) ---")
+    budget = run(
+        "for p in $(pgrep -f '(^|/)(cosmic-comp|noctalia|cosmic-settings-daemon)( |$)'); do "
+        "awk '/^Pss:/{print $2}' /proc/$p/smaps_rollup 2>/dev/null; done | "
+        "awk '{s+=$1; n++} END {printf \"%d %d\", s+0, n+0}'",
+        timeout=60,
+    ).strip()
+    match = re.fullmatch(r"(\d+)\s+(\d+)", budget)
+    # The claim is <400 MB on real hardware. A QXL VM renders in software and
+    # reports much larger PSS, so test.sh raises this for its automated boot.
+    limit_mib = int(os.environ.get("COSMALIA_MEMORY_LIMIT_MIB", "400"))
+    limit_kib = limit_mib * 1024
+    if not match:
+        say(f"could not measure the memory budget: {budget!r}")
+        failures.append("memory budget measurement failed")
+    else:
+        pss_kib, count = int(match.group(1)), int(match.group(2))
+        ok = pss_kib < limit_kib and count > 0
+        say(f"core three: {pss_kib} KiB PSS in {count} processes; "
+            f"limit {limit_kib} KiB: {'PASS' if ok else 'FAIL'}")
+        if not ok:
+            failures.append(f"core three use {pss_kib} KiB PSS (> {limit_kib} KiB)")
 
     # Screenshot of the desktop started by greetd's initial_session.
     shot = os.path.join(RESULT, "desktop.ppm")
@@ -183,8 +214,12 @@ def main():
     say("--- sessions after greeter login ---")
     say(run("loginctl list-sessions --no-legend").strip())
 
+    if failures:
+        say("=== FAILED: " + "; ".join(failures) + " ===")
     report.close()
     ser.close()
+    if failures:
+        raise SystemExit(1)
 
 
 def drain(s, wait=0.5):

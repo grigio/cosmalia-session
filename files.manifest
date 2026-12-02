@@ -7,6 +7,9 @@
 /usr/lib/systemd/user/cosmalia-session.target
 /usr/lib/systemd/user/noctalia.service
 /usr/lib/systemd/user/cosmic-settings-daemon.service
+/usr/lib/systemd/user/xdg-desktop-portal.service.d/cosmalia.conf
+/usr/lib/systemd/user/xdg-desktop-portal-wlr.service.d/cosmalia.conf
+/usr/lib/systemd/user/org.freedesktop.impl.portal.desktop.wlr.service.d/cosmalia.conf
 /usr/share/wayland-sessions/cosmalia.desktop
 /usr/share/xdg-desktop-portal/cosmalia-portals.conf
 /usr/share/doc/cosmalia-session/README.md

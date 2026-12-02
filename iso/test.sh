@@ -4,7 +4,11 @@ set -euo pipefail
 
 ISO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 RESULT="${TEST_RESULT_DIR:-$ISO_DIR/test-results}"
-ISO="$(ls -t "$ISO_DIR"/out/*.iso 2>/dev/null | head -1)"
+# QXL has no GPU acceleration: compositor and shell PSS is far above bare
+# metal. This is a regression ceiling for the VM, not the <400 MB desktop claim
+# (measure that on real hardware with scripts/measure-memory.sh).
+export COSMALIA_MEMORY_LIMIT_MIB="${COSMALIA_MEMORY_LIMIT_MIB:-600}"
+ISO="$(find "$ISO_DIR/out" -maxdepth 1 -name '*.iso' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2-)"
 [[ -n "$ISO" ]] || { echo "No ISO found in $ISO_DIR/out; run ./build.sh first" >&2; exit 1; }
 
 mkdir -p "$RESULT"

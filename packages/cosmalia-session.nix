@@ -17,7 +17,6 @@
   gawk,
   gnugrep,
   findutils,
-  binutils,
   iproute2,
   inotify-tools,
 }: let
@@ -36,7 +35,6 @@
     "awk" = "${gawk}/bin/awk";
     "grep" = "${gnugrep}/bin/grep";
     "find" = "${findutils}/bin/find";
-    "strings" = "${binutils}/bin/strings";
     "inotifywait" = "${inotify-tools}/bin/inotifywait";
   };
 
@@ -77,7 +75,6 @@ in
       gawk
       gnugrep
       findutils
-      binutils
       iproute2
       inotify-tools
     ];
@@ -126,14 +123,15 @@ in
         --replace '/usr/bin/cosmalia-session' "$sessionBin"
       substituteInPlace $out/usr/share/wayland-sessions/cosmalia.desktop \
         --replace '/usr/bin/cosmalia-session' "$sessionBin"
-      for unit in $out/usr/lib/systemd/user/*; do
+      # Drop-ins live in *.d/ directories, so only substitute regular files.
+      find $out/usr/lib/systemd/user -type f | while IFS= read -r unit; do
         substituteInPlace "$unit" ${unitFlags}
       done
 
       # FHS distros find user units in /usr/lib/systemd/user; NixOS finds them
       # in $XDG_DATA_DIRS/systemd/user, i.e. /run/current-system/sw/share/systemd/user.
       mkdir -p $out/share/systemd/user
-      cp $out/usr/lib/systemd/user/* $out/share/systemd/user/
+      cp -r $out/usr/lib/systemd/user/. $out/share/systemd/user/
 
       # Two trees are intentional: the FHS layout (usr/bin, usr/share, ...) is
       # the shared source of truth for the Arch/Fedora packages, while the
@@ -145,6 +143,11 @@ in
       cp -r $out/usr/share/. $out/share/
       cp -r $out/usr/lib/. $out/lib/
 
+      # Nix's fixupPhase moves lib/systemd/user/* into share/systemd/user.
+      # The drop-in directories are already mirrored there, and mv cannot
+      # overwrite a non-empty directory, so keep them out of the lib tree.
+      rm -rf $out/lib/systemd/user/*.d
+
       runHook postInstall
     '';
 
@@ -155,6 +158,8 @@ in
       test -f $out/usr/lib/systemd/user/cosmalia-session.target
       test -f $out/usr/lib/systemd/user/noctalia.service
       test -f $out/usr/lib/systemd/user/cosmic-settings-daemon.service
+      test -f $out/usr/lib/systemd/user/xdg-desktop-portal.service.d/cosmalia.conf
+      test -f $out/usr/lib/systemd/user/xdg-desktop-portal-wlr.service.d/cosmalia.conf
       test -f $out/usr/bin/cosmalia-session-default
       test -f $out/share/systemd/user/noctalia.service
       test -f $out/bin/cosmalia-session

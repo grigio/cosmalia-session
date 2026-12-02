@@ -25,7 +25,7 @@
 
 pkgname=cosmalia-session
 pkgver=${SESSION_VERSION:-$(git -C "${startdir:-$PWD}" describe --tags --abbrev=0 2>/dev/null | sed 's/^v//')}
-pkgver=${pkgver:-1.5.2}
+pkgver=${pkgver:-1.6.0}
 _pkgrel=$(git -C "${startdir:-$PWD}" rev-list --count HEAD -- \
   PKGBUILD cosmalia-session.install files README.md LICENSE \
   scripts/set-default-greetd.sh 2>/dev/null || true)
@@ -72,8 +72,7 @@ optdepends=(
   'cosmic-screenshot: screenshot app (screenshots go through the portal)'
   'inotify-tools: event-driven socket detection in the launcher (falls back to polling)'
   'polkit-gnome: fallback polkit agent when Noctalia built-in agent is disabled'
-  'zram-generator: compressed RAM swap (helps stay under 400 MB)'
-  'systemd-oomd: userspace OOM killer for memory pressure'
+  'zram-generator: compressed RAM swap (enabled by default in the live ISO; oomd itself ships with systemd)'
 )
 # Renamed from cosmic-comp-traffic-session; let pacman replace the old package
 # instead of leaving two sessions with the same files on disk.

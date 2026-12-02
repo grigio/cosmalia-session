@@ -21,11 +21,16 @@ gh release download --latest -R grigio/cosmalia-session -p '*.iso' -D /tmp/cosma
 # then flash /tmp/cosmalia-iso/*.iso to a USB stick, or boot the ISO in a VM
 ```
 
-The **Limine** boot menu (UEFI and BIOS) offers three entries: **Cosmalia Live
+The **Limine** boot menu (UEFI and BIOS) offers four entries: **Cosmalia Live
 (CachyOS)** (autologin as `liveuser`), **Cosmalia Live (Intel Panther Lake)**
-with Intel GPU/Wi-Fi workarounds, and **Cosmalia Live (nomodeset fallback)** if
-the desktop fails to start. Logging out returns to the greetd greeter with
-Cosmalia preselected.
+with Intel GPU/Wi-Fi workarounds, **Cosmalia Live (nomodeset fallback)** if the
+desktop fails to start, and **Cosmalia Live (copy to RAM, faster USB)**. The
+default entries read the squashfs from the medium and cap the writable overlay
+at 1 GiB; only the last entry copies the whole image into RAM. Logging out
+returns to the greetd greeter with Cosmalia preselected. The live image also
+ships compressed zram swap with `systemd-oomd`, so memory pressure has
+headroom. The "under 400 MB" figure refers to the session, not to booting the
+1.7 GB live image.
 
 The ISO ships the **CachyOS installer** (Calamares) in offline mode: it installs
 this exact live environment to disk, with no downloads or extra packages. Pick
@@ -182,13 +187,25 @@ notifications, lock screen, idle/suspend, MPRIS, polkit agent) and
 `cosmic-settings-daemon.service` (live theme and keybinding reloads). The two
 services are supervised by systemd, so they restart on crash and log to the
 journal; portals, PipeWire/WirePlumber, gnome-keyring and D-Bus come up on
-demand.
+demand. Shipped drop-ins make both portal backends part of the session, so
+logout stops them and the next login gets a fresh `WAYLAND_DISPLAY` without a
+restart in the launcher. `gvfs-*` and `xdg-document-portal` are D-Bus activated
+as well; Noctalia links the gvfs libraries, so a volume/mount widget can bring
+them up without you opening a file manager.
+
+To measure the real footprint instead of trusting the headline number, run
+`./scripts/measure-memory.sh` (or `--all` to include portals, audio, gvfs and
+keyring). It reports RSS and PSS per process; PSS is the figure that matters
+for a memory budget. On a quiet session the three core processes use roughly
+115–120 MB PSS here, and the whole session stack around 160–200 MB.
 
 Installed automatically: `cosmic-comp-traffic` (provides `/usr/bin/cosmic-comp`),
 `noctalia`, `cosmic-settings-daemon`, `xdg-desktop-portal-wlr` (screenshots and
 screencasts), `xdg-desktop-portal-gtk` (file dialogs), `polkit`, `gnome-keyring`
 and `wireplumber`. Optional extras: `cosmic-settings`, `cosmic-screenshot`,
-`inotify-tools`, `polkit-gnome`, `zram-generator` and `systemd-oomd`.
+`inotify-tools`, `polkit-gnome` and `zram-generator` (enabled by default in
+the live ISO, optional on package installs). `systemd-oomd` ships inside
+`systemd` on Arch/CachyOS and as a separate package on Fedora.
 
 <details>
 <summary>Why no xdg-desktop-portal-cosmic?</summary>
@@ -203,7 +220,7 @@ and suspend itself, and its built-in agent handles polkit requests.
 </details>
 
 <details>
-<summary>Configuration: XWayland and zram</summary>
+<summary>Configuration: XWayland, AT-SPI and zram</summary>
 
 **XWayland** is off by default. To enable it, create
 `~/.config/cosmalia/session.conf`:
@@ -218,14 +235,32 @@ Log out and back in. A value exported by your greeter (or NixOS'
 `systemctl --user` reload is needed, the launcher reads it before starting the
 compositor. Delete the line or the file to revert.
 
+**AT-SPI** (the accessibility bus) is started on demand by GTK/Qt apps and
+brings a second D-Bus broker plus a registry process. To opt out in a VM or a
+minimal kiosk, add `COSMALIA_NO_AT_SPI=1` to the same file (it exports
+`NO_AT_BRIDGE=1` and `QT_ACCESSIBILITY=0`). This disables assistive
+technology, so it is off by default. An exported value still wins over the
+file. The live ISO sets these variables for its kiosk session and removes the
+override when installing to disk, so an installed Cosmalia keeps AT-SPI
+available by default.
+
 **zram** (optional, helps stay under 400 MB of RAM): install `zram-generator`,
 then:
 
 ```sh
-echo -e '[zram0]\nzram-size = min(ram, 4096)\ncompression-algorithm = zstd\nswap-priority = 100' \
+echo -e '[zram0]\nzram-size = min(ram/2, 4096)\ncompression-algorithm = zstd\nswap-priority = 100' \
   | sudo tee /etc/systemd/zram-generator.conf
 sudo systemctl enable --now systemd-zram-setup@zram0.service
+sudo systemctl enable --now systemd-oomd.service
 ```
+
+On Arch/CachyOS `systemd-oomd` is part of the `systemd` package; on Fedora
+install the separate `systemd-oomd` package first. Half of RAM capped at 4 GiB
+is plenty for a desktop this size; the old `min(ram, 4096)` example
+over-provisioned on machines with lots of RAM. The live ISO ships this config
+and enables oomd in both the live and the installed system, so no extra setup
+is needed there. On a package install these stay optional: installing
+`cosmalia-session` never adds always-on services without your say-so.
 
 </details>
 
@@ -286,6 +321,12 @@ package automatically.
   dock, launcher, notifications, lock and idle live in Noctalia settings.
 - **X11 apps?** XWayland is off by default to save memory; enable it as shown in
   Configuration above.
+- **Two `gnome-keyring-daemon` processes?** One is socket-activated
+  (`gnome-keyring-daemon.service`) and the other is started by PAM
+  (`pam_gnome_keyring.so` in your display manager's PAM stack). If you do not
+  need PAM's autostart, remove that module from the relevant `/etc/pam.d/*`
+  file and keep the systemd service. The live ISO masks the service and stubs
+  the Secret Service D-Bus activation, so it never has this duplication.
 - **Other hardware or no systemd?** The CachyOS package targets x86-64-v3 and
   the session relies on systemd. On older CPUs, or if you don't want systemd,
   use [cosmalia-session-dinit](https://github.com/grigio/cosmalia-session-dinit)

@@ -93,6 +93,15 @@ check_unit noctalia.service || errors=$((errors + 1))
 check_unit cosmic-settings-daemon.service || errors=$((errors + 1))
 
 echo
+echo "Checking portal drop-ins (portals stop with the session)..."
+for dropin in \
+    /usr/lib/systemd/user/xdg-desktop-portal.service.d/cosmalia.conf \
+    /usr/lib/systemd/user/xdg-desktop-portal-wlr.service.d/cosmalia.conf \
+    /usr/lib/systemd/user/org.freedesktop.impl.portal.desktop.wlr.service.d/cosmalia.conf; do
+    check_file "$dropin" || errors=$((errors + 1))
+done
+
+echo
 echo "Checking portal configuration..."
 check_file /usr/share/xdg-desktop-portal/cosmalia-portals.conf || errors=$((errors + 1))
 

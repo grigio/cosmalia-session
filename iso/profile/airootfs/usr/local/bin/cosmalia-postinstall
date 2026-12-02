@@ -12,6 +12,16 @@ rm -f /etc/systemd/logind.conf.d/do-not-suspend.conf
 rm -f /etc/mkinitcpio.conf.d/archiso.conf
 rmdir /etc/mkinitcpio.conf.d 2>/dev/null || true
 
+# The keyboard detector reads kblayout= from the live boot cmdline and writes
+# /etc/environment.d on every boot. Calamares has already configured the
+# installed system's layout, so do not carry this live-only helper over.
+rm -f /etc/systemd/system/multi-user.target.wants/cosmalia-keyboard.service
+rm -f /etc/systemd/system/cosmalia-keyboard.service /usr/local/bin/cosmalia-keyboard-detect
+rm -f /etc/environment.d/00-cosmalia-keyboard.conf
+# Accessibility stays opt-in on an installed system; only the live kiosk
+# disables the AT-SPI bus.
+rm -f /etc/environment.d/00-cosmalia-live.conf
+
 # --- a normal initramfs (the live one uses the archiso hooks) ----------------
 cat >/etc/mkinitcpio.conf <<'EOF'
 MODULES=()

@@ -8,11 +8,10 @@ set -euo pipefail
 
 ISO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 RESULT="${RUN_RESULT_DIR:-$ISO_DIR/run}"
-ISO="$(ls -t "$ISO_DIR"/out/*.iso 2>/dev/null | head -1)"
+ISO="$(find "$ISO_DIR/out" -maxdepth 1 -name '*.iso' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2-)"
 [[ -n "$ISO" ]] || { echo "No ISO found in $ISO_DIR/out; run ./build.sh first" >&2; exit 1; }
 
 TAP="tap-cosmalia"
-GUEST_NET="10.55.0.0/24"
 HOST_IP="10.55.0.1"
 GUEST_RANGE="10.55.0.10,10.55.0.50,12h"
 UPLINK="$(ip route | awk '/default/{print $5; exit}')"
@@ -42,6 +41,7 @@ sudo nft add chain inet cosmalia_share forward '{ type filter hook forward prior
 sudo nft add rule inet cosmalia_share postrouting oifname "$UPLINK" counter masquerade
 
 mkdir -p "$RESULT"
+# shellcheck disable=SC2024  # RESULT is user-owned; only dnsmasq needs root
 sudo dnsmasq --interface="$TAP" --bind-interfaces --except-interface=lo \
   --dhcp-range="$GUEST_RANGE" --dhcp-option="6,$HOST_IP" \
   --dhcp-leasefile="$RESULT/dnsmasq.leases" --pid-file="$RESULT/dnsmasq.pid" \

@@ -31,6 +31,7 @@ Recommends:     cosmic-settings
 Recommends:     cosmic-screenshot
 Recommends:     inotify-tools
 Recommends:     polkit-gnome
+# Enabled by default in the live ISO, optional for package installs.
 Recommends:     zram-generator
 Recommends:     systemd-oomd
 
@@ -56,6 +57,7 @@ This package installs:
 - The session launcher (/usr/bin/cosmalia-session)
 - The XDG session entry (/usr/share/wayland-sessions/cosmalia.desktop)
 - Systemd user units for the session target, Noctalia, and cosmic-settings-daemon
+- Drop-ins that stop the portal backends with the session
 - Portal configuration for xdg-desktop-portal
 - A helper script to make Cosmalia the default in gtkgreet (/usr/bin/cosmalia-session-default)
 
@@ -90,6 +92,9 @@ install -Dm644 LICENSE %{buildroot}/%{_licensedir}/%{name}/LICENSE
 %{_prefix}/lib/systemd/user/cosmalia-session.target
 %{_prefix}/lib/systemd/user/noctalia.service
 %{_prefix}/lib/systemd/user/cosmic-settings-daemon.service
+%{_prefix}/lib/systemd/user/xdg-desktop-portal.service.d/cosmalia.conf
+%{_prefix}/lib/systemd/user/xdg-desktop-portal-wlr.service.d/cosmalia.conf
+%{_prefix}/lib/systemd/user/org.freedesktop.impl.portal.desktop.wlr.service.d/cosmalia.conf
 %{_docdir}/%{name}/README.md
 %license %{_licensedir}/%{name}/LICENSE
 

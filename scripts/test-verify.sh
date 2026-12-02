@@ -36,6 +36,9 @@ required=(
     /usr/share/wayland-sessions/cosmalia.desktop
     /usr/bin/cosmalia-session-default
     /usr/bin/cosmalia-session
+    /usr/lib/systemd/user/xdg-desktop-portal.service.d/cosmalia.conf
+    /usr/lib/systemd/user/xdg-desktop-portal-wlr.service.d/cosmalia.conf
+    /usr/lib/systemd/user/org.freedesktop.impl.portal.desktop.wlr.service.d/cosmalia.conf
 )
 for path in "${required[@]}"; do
     mkdir -p "$fake_root$(dirname "$path")"

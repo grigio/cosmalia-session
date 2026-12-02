@@ -21,7 +21,10 @@ bootmodes=('bios.limine' 'uefi.limine')
 arch="x86_64"
 pacman_conf="pacman.conf"
 airootfs_image_type="squashfs"
-airootfs_image_tool_options=('-comp' 'zstd' '-Xcompression-level' '15' '-b' '1M')
+# Level 9 instead of 15: with copytoram=n the kernel decompresses every read
+# from the ISO on demand, and zstd's smaller window at level 9 means less
+# memory and noticeably faster first access. The size difference is modest.
+airootfs_image_tool_options=('-comp' 'zstd' '-Xcompression-level' '9' '-b' '1M')
 file_permissions=(
   ["/etc/shadow"]="0:0:400"
   ["/etc/gshadow"]="0:0:400"

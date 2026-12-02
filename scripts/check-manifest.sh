@@ -81,7 +81,7 @@ require_snippet PKGBUILD '"$startdir/LICENSE"'
 require_snippet packages/cosmalia-session.nix '$src/scripts/set-default-greetd.sh'
 require_snippet packages/cosmalia-session.nix '$src/README.md'
 require_snippet packages/cosmalia-session.nix '$src/LICENSE'
-require_snippet packages/cosmalia-session.nix 'cp $out/usr/lib/systemd/user/* $out/share/systemd/user/'
+require_snippet packages/cosmalia-session.nix 'cp -r $out/usr/lib/systemd/user/. $out/share/systemd/user/'
 for mirror in 'cp -r $out/usr/bin/. $out/bin/' \
     'cp -r $out/usr/share/. $out/share/' \
     'cp -r $out/usr/lib/. $out/lib/'; do

@@ -4,7 +4,10 @@ set -euo pipefail
 
 # A live session must not show the "Choose password for new keyring" dialog.
 # Keep the gnome-keyring package (a cosmalia-session dependency) but make the
-# D-Bus Secret Service activation a no-op so no prompter is launched.
+# D-Bus Secret Service activation a no-op so no prompter is launched. The
+# gnome-keyring service and socket are also masked by the airootfs overlay:
+# together these avoid the duplicate keyring daemons seen on installed systems
+# where PAM starts one and socket activation starts another.
 cat >/usr/share/dbus-1/services/org.freedesktop.secrets.service <<'EOF'
 [D-BUS Service]
 Name=org.freedesktop.secrets
