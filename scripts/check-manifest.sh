@@ -88,6 +88,24 @@ for mirror in 'cp -r $out/usr/bin/. $out/bin/' \
     require_snippet packages/cosmalia-session.nix "$mirror"
 done
 
+echo "Checking Fedora build inputs..."
+# Undefined macros in %changelog make rpmbuild fail with "bad date", and a
+# BuildRequires the workflow forgets to install fails only in CI. Catch both
+# here, before a tag is pushed.
+if grep -q '%{changelog_' cosmalia-session.spec; then
+    fail "cosmalia-session.spec %changelog contains undefined macros"
+fi
+install_line=$(grep -E 'dnf install -y' .github/workflows/fedora-package.yml || true)
+while IFS= read -r br; do
+    [[ -n $br ]] || continue
+    grep -qw -- "$br" <<<"$install_line" ||
+        fail "Fedora workflow does not install BuildRequires: $br"
+done < <(awk '/^BuildRequires:/ {print $2}' cosmalia-session.spec)
+# The RPM file check must derive its expected list from files.manifest, not a
+# hand-maintained copy that drifts when new files are packaged.
+grep -qF 'files.manifest' .github/workflows/fedora-package.yml ||
+    fail "Fedora workflow no longer verifies RPM files against files.manifest"
+
 echo
 if (( failures == 0 )); then
     echo "Manifest OK ($(printf '%s\n' "$manifest_files" | wc -l) files)."

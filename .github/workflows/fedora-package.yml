@@ -41,7 +41,8 @@ jobs:
       # Install build dependencies
       - name: Install build tools
         run: |
-          dnf install -y rpm-build rpmdevtools git gh make rsync
+          # Keep this in sync with BuildRequires in cosmalia-session.spec.
+          dnf install -y rpm-build rpmdevtools systemd-rpm-macros git gh make rsync
 
       - uses: actions/checkout@v6
         with:
@@ -112,22 +113,12 @@ jobs:
         run: |
           set -euo pipefail
           cd "$HOME/rpmbuild"
-          # FILEMODES 100xxx = regular file; ignore directory entries so the
-          # comparison is exactly the nine files listed in files.manifest.
+          # FILEMODES 100xxx = regular file; ignore directory entries. The
+          # expected list comes from files.manifest so adding a packaged file
+          # cannot silently drift out of this check again.
           rpm -qp --qf '[%{FILENAMES} %{FILEMODES:octal}\n]' RPMS/noarch/*.rpm |
               awk '$2 ~ /^100/ {print $1}' | sort > /tmp/rpm-files.txt
-          cat > /tmp/expected-files.txt <<'EOF'
-          /usr/bin/cosmalia-session
-          /usr/bin/cosmalia-session-default
-          /usr/lib/systemd/user/cosmalia-session.target
-          /usr/lib/systemd/user/cosmic-settings-daemon.service
-          /usr/lib/systemd/user/noctalia.service
-          /usr/share/doc/cosmalia-session/README.md
-          /usr/share/licenses/cosmalia-session/LICENSE
-          /usr/share/wayland-sessions/cosmalia.desktop
-          /usr/share/xdg-desktop-portal/cosmalia-portals.conf
-          EOF
-          sort -o /tmp/expected-files.txt /tmp/expected-files.txt
+          grep -vE '^\s*(#|$)' "$GITHUB_WORKSPACE/files.manifest" | sort > /tmp/expected-files.txt
           cat /tmp/rpm-files.txt
           diff -u /tmp/expected-files.txt /tmp/rpm-files.txt
 

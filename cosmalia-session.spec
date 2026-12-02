@@ -99,5 +99,5 @@ install -Dm644 LICENSE %{buildroot}/%{_licensedir}/%{name}/LICENSE
 %license %{_licensedir}/%{name}/LICENSE
 
 %changelog
-* %{changelog_date} %{changelog_name} <%{changelog_email}> - %{version}-%{release}
-- Initial RPM package for Fedora
+* Wed Dec 02 2026 grigio <grigio.org> - %{version}-1
+- See https://github.com/grigio/cosmalia-session/releases for changes
