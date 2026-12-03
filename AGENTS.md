@@ -22,6 +22,12 @@ This repository contains:
 
 ## Invariants to respect
 
+- `cosmic-comp-traffic` is init-agnostic: it ships no systemd units, session
+  launcher or desktop entry. This repository owns the systemd session launch
+  path (`files/usr/bin/cosmalia-session`), the user units and the environment
+  import (`systemctl --user import-environment`); the dinit variant owns the
+  equivalent on systemd-free systems. Do not push any of that back into the
+  compositor package.
 - `VERSION` is the single source of truth for releases. The PKGBUILD fallback,
   Nix version and release tag must match it.
 - Keep the session minimal — do not add always-running services or pull the
