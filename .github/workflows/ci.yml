@@ -73,8 +73,9 @@ jobs:
             gnome-keyring \
             wireplumber
 
-      # Install cosmic-comp-traffic from GitHub release (epoch-1.12.0)
-      # cosmalia-session 1.5.2 uses cosmic-comp-traffic 1.12.0
+      # Install cosmic-comp-traffic from GitHub release (epoch-1.12.0).
+      # cosmalia-session 1.6.1 uses cosmic-comp-traffic 1.12.0-42 (flat
+      # shortcut defaults, restoring the in-process Alt+Tab switcher).
       # Post-transaction hook fails in container but package installs OK; run without set -e
       - name: Install cosmic-comp-traffic
         env:

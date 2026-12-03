@@ -6,15 +6,14 @@
         "nixpkgs": [
           "nixpkgs"
         ],
-        "parts": "parts",
-        "rust": "rust"
+        "parts": "parts"
       },
       "locked": {
-        "lastModified": 1794493771,
-        "narHash": "sha256-pVypsz/REKh02B5CW1d9H5WfFrCflBweG9VUtUQEUTQ=",
+        "lastModified": 1796243849,
+        "narHash": "sha256-z/CveOqpZwqoAjWUpChePqJ0Zc4Z0F/1+D6G/+zB2VY=",
         "owner": "grigio",
         "repo": "cosmic-comp-traffic",
-        "rev": "6c62868847b230ca7dd03b7de59a6b4521fd978e",
+        "rev": "71b76ed2966fda5859523641600677aec9dd8e87",
         "type": "github"
       },
       "original": {
@@ -98,27 +97,6 @@
         "cosmic-comp-traffic": "cosmic-comp-traffic",
         "flake-utils": "flake-utils",
         "nixpkgs": "nixpkgs"
-      }
-    },
-    "rust": {
-      "inputs": {
-        "nixpkgs": [
-          "cosmic-comp-traffic",
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1794388042,
-        "narHash": "sha256-rsskkiDNmuZGK6Xk3JvWUxWENjuX4Jf0hOSFYujGC0s=",
-        "owner": "oxalica",
-        "repo": "rust-overlay",
-        "rev": "0070500a3d72ade21323092e7bdd7125c5268482",
-        "type": "github"
-      },
-      "original": {
-        "owner": "oxalica",
-        "repo": "rust-overlay",
-        "type": "github"
       }
     },
     "systems": {
