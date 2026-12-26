@@ -35,7 +35,9 @@ headroom. The "under 400 MB" figure refers to the session, not to booting the
 The ISO ships the **CachyOS installer** (Calamares) in offline mode: it installs
 this exact live environment to disk, with no downloads or extra packages. Pick
 **Install Cosmalia** in the app menu (or run `cosmalia-installer`); the installed
-system boots with **Limine** on both UEFI and BIOS. See
+system boots with **Limine** on both UEFI and BIOS and keeps the signed
+`[cosmalia]` repository configured, so `pacman -Syu` updates `cosmalia-session`
+and `cosmic-comp-traffic` from it. See
 [iso/README.md](iso/README.md) for the full package list and QEMU test commands.
 
 ### CPU compatibility — x86-64-v3 / AVX2 required
@@ -73,25 +75,48 @@ build), or use a newer machine.
 <summary>Build the ISO yourself</summary>
 
 The host needs `archiso`, `mkinitcpio-archiso`, `squashfs-tools`, `limine` and
-`curl` (the build also fetches Boost 1.91 into `local-repo/` for Calamares):
+`curl` (the build fetches `cosmalia-session` and `cosmic-comp-traffic` from the
+signed [Cosmalia repository](https://github.com/grigio/cosmalia-repo), plus
+Boost 1.91 into `cache/` for Calamares):
 
 ```sh
 cd iso && ./build.sh      # -> iso/out/cosmalia-cachyos-*-x86_64.iso
 ```
 
-Nothing is installed on the host; only `mkarchiso` runs via `sudo`. Use
-`ISO_BOOST_URL` / `ISO_BOOST_CACHE` to override the Boost source.
+Nothing is installed on the host; only `mkarchiso` and the pacman keyring
+seeding run via `sudo`. Use `ISO_BOOST_URL` / `ISO_BOOST_CACHE` to override the
+Boost source.
 
 </details>
 
 ## Install
 
 If you installed from the live ISO with **Install Cosmalia**, skip this section —
-the session is already on disk. The commands below use the
-[GitHub CLI](https://cli.github.com/) (`gh`); the same assets are attached to the
+the session and the signed Cosmalia repository are already on disk. The
+commands below use the [GitHub CLI](https://cli.github.com/) (`gh`) for the
+release-asset fallback; the same assets are attached to the
 [releases page](https://github.com/grigio/cosmalia-session/releases).
 
 ### Arch Linux / CachyOS (recommended)
+
+Install from the signed [Cosmalia package repository](https://github.com/grigio/cosmalia-repo)
+so `pacman -Syu` updates `cosmalia-session` and `cosmic-comp-traffic`:
+
+```sh
+curl -fsSLO https://grigio.github.io/cosmalia-repo/cosmalia-repo.gpg
+sudo pacman-key --add cosmalia-repo.gpg
+sudo pacman-key --lsign-key 2CA9C0157338039326B8EBA5F346B6CF0A04CDCF
+sudo tee -a /etc/pacman.conf >/dev/null <<'EOF'
+
+[cosmalia]
+SigLevel = Required
+Server = https://grigio.github.io/cosmalia-repo/x86_64
+EOF
+sudo pacman -Syu
+sudo pacman -S cosmic-comp-traffic cosmalia-session
+```
+
+Alternatively download the release package directly:
 
 ```sh
 gh release download --latest -R grigio/cosmalia-session -p '*.pkg.tar.zst' -D /tmp/cosmalia

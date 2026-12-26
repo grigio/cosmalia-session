@@ -136,6 +136,7 @@ def main():
         ("wayland socket", "ls -l /run/user/1000/wayland-* 2>&1 || true"),
         ("cosmalia log", "cat /run/user/1000/cosmalia-session.log 2>&1 || true"),
         ("packages", "pacman -Q cosmalia-session cosmic-comp-traffic noctalia greetd greetd-gtkgreet cage alacritty-blur brave-origin-bin cosmic-settings nautilus"),
+        ("cosmalia repo", "grep -A2 '^\\[cosmalia\\]' /etc/pacman.conf; pacman-key --list-keys 2CA9C0157338039326B8EBA5F346B6CF0A04CDCF | head -4"),
         ("live bootloader", "ls -l /run/archiso/bootmnt/boot/limine/ /run/archiso/bootmnt/EFI/BOOT/ 2>&1 | head -20"),
         ("nautilus", "command -v nautilus && nautilus --version | head -1"),
         ("noctalia settings", "grep -E '^(config_version|builtin|mode|position)' /home/liveuser/.local/state/noctalia/settings.toml"),

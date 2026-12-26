@@ -15,10 +15,12 @@ desktop (`cosmic-comp-traffic` compositor + Noctalia shell).
 - **Limine** boots the live ISO on both UEFI and BIOS (El Torito plus an
   isohybrid MBR for USB sticks); the installed system uses Limine too
 - CachyOS/Arch repos configured in the live system
-- `cosmalia-session` and `cosmic-comp-traffic` built from the local source
-  trees (`../` and `~/Code/cosmic-comp-traffic`). `build.sh` prunes older
-  versions from `local-repo/` before rebuilding the repo index, so only the
-  newest build of each package lands in the image
+- `cosmalia-session` and `cosmic-comp-traffic` installed from the signed
+  [Cosmalia package repository](https://github.com/grigio/cosmalia-repo)
+  (`https://grigio.github.io/cosmalia-repo/x86_64`). `build.sh` verifies and
+  imports the repository signing key at build time; `[cosmalia]` is configured
+  with `SigLevel = Required` and stays in the installed system, so `pacman -Syu`
+  updates both packages from the repository
 - Noctalia, portals, pipewire/wireplumber, polkit, NetworkManager, Alacritty,
   Nautilus (file manager), Brave
 - zram swap (`zram-size = min(ram/2, 4096)`, zstd) with `systemd-oomd` enabled
@@ -55,17 +57,23 @@ more memory than the session itself. The kernel cmdline for all entries is in
 ./build.sh
 ```
 
-`build.sh` also fetches Boost 1.91 libraries from the Arch package archive:
-the packaged `cachyos-calamares-next` is still built against that ABI while
+`build.sh` fetches the Cosmalia repository signing key and fails if its
+fingerprint does not match `2CA9C0157338039326B8EBA5F346B6CF0A04CDCF`. Override
+the repository or key URL with `ISO_COSMALIA_REPO_URL` /
+`ISO_COSMALIA_REPO_KEY_URL` if needed.
+
+It also fetches Boost 1.91 libraries from the Arch package archive: the
+packaged `cachyos-calamares-next` is still built against that ABI while
 CachyOS currently ships Boost 1.92. They are added side by side in the image.
-Set `ISO_BOOST_URL` / `ISO_BOOST_CACHE` to override the source.
+Set `ISO_BOOST_URL` / `ISO_BOOST_CACHE` to override the source; the cache
+lives in `cache/` by default.
 
 Outputs:
 
 - `out/cosmalia-cachyos-<version>-x86_64.iso`
-- `local-repo/` (local pacman repository with the two custom packages)
 
-Nothing is installed on the host; only `mkarchiso` runs via `sudo`.
+Nothing is installed on the host; only `mkarchiso` (and the pacman keyring
+seeding) runs via `sudo`.
 
 ## Test in QEMU
 

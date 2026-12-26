@@ -12,7 +12,7 @@ archlinux-keyring
 cachyos-keyring
 linux-firmware
 
-# --- Cosmalia session (local [cosmalia] repo, built by ../build.sh) --------
+# --- Cosmalia session (signed [cosmalia] repo) ------------------------------
 cosmalia-session
 cosmic-comp-traffic
 noctalia

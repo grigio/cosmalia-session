@@ -58,6 +58,7 @@ def main():
         ("initramfs preset", "grep -E 'PRESETS|kver' /etc/mkinitcpio.d/linux-cachyos.preset"),
         ("desktop processes", "pgrep -a 'cosmic-comp|noctalia|greetd' | head -6 || true"),
         ("packages", "pacman -Q cosmalia-session cosmic-comp-traffic noctalia limine nautilus 2>/dev/null"),
+        ("cosmalia repo", "grep -A2 '^\\[cosmalia\\]' /etc/pacman.conf; pacman-key --list-keys 2CA9C0157338039326B8EBA5F346B6CF0A04CDCF | head -4"),
     ]
     for label, command in checks:
         say(f"--- {label} ---")

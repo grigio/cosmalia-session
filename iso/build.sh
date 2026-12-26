@@ -1,35 +1,40 @@
 #!/usr/bin/env bash
 # Build a minimal CachyOS-based live ISO that boots straight into Cosmalia.
 #
-# Run as the normal user (makepkg refuses to run as root).  Only mkarchiso is
-# invoked through sudo.  Nothing on the host is installed or overwritten:
-# packages are built into iso/local-repo and the ISO appears in iso/out/.
+# Run as the normal user (sudo is used for mkarchiso and the pacman keyring) or
+# as root. Nothing on the host is installed or overwritten: the Cosmalia
+# packages come from the signed repository (https://github.com/grigio/cosmalia-repo),
+# the rest from CachyOS/Arch mirrors, and the ISO appears in iso/out/.
 set -euo pipefail
 
 ISO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-SRC_DIR="$(cd -- "$ISO_DIR/.." && pwd)"
 SOURCE_PROFILE="$ISO_DIR/profile"
-REPO_DIR="${ISO_REPO_DIR:-$ISO_DIR/local-repo}"
 OUT_DIR="${ISO_OUT_DIR:-$ISO_DIR/out}"
 WORK_DIR="${ISO_WORK_DIR:-/tmp/opencode/cosmalia-iso-work}"
+CACHE_DIR="${ISO_CACHE_DIR:-$ISO_DIR/cache}"
 # Work on a copy: generated pacman.conf / mirrorlists never touch the source tree.
 PROFILE="$WORK_DIR/profile"
-COMP_SOURCE="${COMP_SOURCE_DIR:-$ISO_DIR/../../cosmic-comp-traffic}"
+
+REPO_URL="${ISO_COSMALIA_REPO_URL:-https://grigio.github.io/cosmalia-repo/x86_64}"
+REPO_KEY_URL="${ISO_COSMALIA_REPO_KEY_URL:-https://grigio.github.io/cosmalia-repo/cosmalia-repo.gpg}"
+REPO_KEY_FPR="2CA9C0157338039326B8EBA5F346B6CF0A04CDCF"
 
 log() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 SUDO=(); (( EUID == 0 )) || SUDO=(sudo)
 
-command -v makepkg >/dev/null || { echo "makepkg not found" >&2; exit 1; }
-command -v repo-add >/dev/null || { echo "repo-add not found (install pacman)" >&2; exit 1; }
-command -v mkarchiso >/dev/null || { echo "mkarchiso not found (install archiso)" >&2; exit 1; }
-command -v limine >/dev/null || { echo "limine not found (install limine)" >&2; exit 1; }
+for cmd in mkarchiso limine curl pacman-key gpg; do
+  command -v "$cmd" >/dev/null || { echo "$cmd not found" >&2; exit 1; }
+done
 
-mkdir -p "$REPO_DIR" "$OUT_DIR"
+mkdir -p "$OUT_DIR" "$CACHE_DIR"
 # mkarchiso uses _run_once markers in the work dir; reuse would silently skip
 # the changed profile files.  This directory is build-only scratch space.
 "${SUDO[@]}" rm -rf "$WORK_DIR"
 mkdir -p "$WORK_DIR"
 cp -a "$SOURCE_PROFILE" "$PROFILE"
+# Ignored build artifacts can linger in the source profile; never let an old
+# keyring, mirrorlists or pacman.conf leak into the ISO.
+rm -rf "$PROFILE/airootfs/etc/pacman.d"
 rm -f "$OUT_DIR"/*.iso
 
 # ---------------------------------------------------------------------------
@@ -40,7 +45,7 @@ rm -f "$OUT_DIR"/*.iso
 #    installer can actually start.  Remove this once the package is rebuilt.
 # ---------------------------------------------------------------------------
 BOOST_URL="${ISO_BOOST_URL:-https://archive.archlinux.org/packages/b/boost-libs/boost-libs-1.91.0-1-x86_64.pkg.tar.zst}"
-BOOST_CACHE="${ISO_BOOST_CACHE:-$ISO_DIR/local-repo/.boost-libs-1.91.0.pkg.tar.zst}"
+BOOST_CACHE="${ISO_BOOST_CACHE:-$CACHE_DIR/boost-libs-1.91.0.pkg.tar.zst}"
 if [[ ! -f "$BOOST_CACHE" ]]; then
   log "Downloading boost-libs 1.91 for Calamares ABI compatibility"
   curl -fsSL -o "$BOOST_CACHE" "$BOOST_URL"
@@ -50,40 +55,43 @@ tar --zstd -xf "$BOOST_CACHE" -C "$WORK_DIR/boost191" usr/lib
 cp -a "$WORK_DIR/boost191"/usr/lib/libboost_*.so.1.91.0 "$PROFILE/airootfs/usr/lib/"
 
 # ---------------------------------------------------------------------------
-# 1. Build cosmalia-session from this source tree (pure file-copy package).
+# 1. Trust the signed Cosmalia package repository.
+#    Seed the airootfs pacman keyring before mkarchiso runs pacstrap so both
+#    the CachyOS/Arch packages and [cosmalia] are signature-checked during the
+#    build.  The same keyring and pacman.conf ship in the live image and are
+#    copied to disk by the installer, so pacman keeps updating
+#    cosmalia-session and cosmic-comp-traffic from [cosmalia] after install.
 # ---------------------------------------------------------------------------
-log "Building cosmalia-session package from $SRC_DIR"
-(
-  cd "$SRC_DIR"
-  # Pure file-copy package: runtime deps are pulled into the ISO by pacstrap,
-  # so do not require them on the build host (CI has none of them installed).
-  PKGDEST="$REPO_DIR" makepkg --noconfirm --force --nodeps
-)
-
-# ---------------------------------------------------------------------------
-# 2. Reuse the newest locally built cosmic-comp-traffic package.
-#    Set COSMIC_COMP_PKG to override the source.
-# ---------------------------------------------------------------------------
-if [[ -n "${COSMIC_COMP_PKG:-}" ]]; then
-  comp_pkg="$COSMIC_COMP_PKG"
-  [[ -f "$comp_pkg" ]] || { echo "COSMIC_COMP_PKG does not exist: $comp_pkg" >&2; exit 1; }
-else
-  comp_pkg="$(find "$COMP_SOURCE/out" -maxdepth 1 -name 'cosmic-comp-traffic-*.pkg.tar.zst' \
-              -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2- || true)"
-  [[ -n "$comp_pkg" && -f "$comp_pkg" ]] || {
-    echo "No cosmic-comp-traffic package found in $COMP_SOURCE/out" >&2
-    echo "Build there first, or set COSMIC_COMP_PKG=/path/to/pkg.tar.zst" >&2
-    exit 1
-  }
+log "Fetching Cosmalia repository key"
+KEY_FILE="$WORK_DIR/cosmalia-repo.gpg"
+curl -fsSL -o "$KEY_FILE" "$REPO_KEY_URL"
+key_fpr="$(gpg --batch --with-colons --show-keys "$KEY_FILE" 2>/dev/null \
+  | awk -F: '$1 == "fpr" { print $10; exit }')"
+if [[ "$key_fpr" != "$REPO_KEY_FPR" ]]; then
+  echo "unexpected Cosmalia repository key fingerprint: ${key_fpr:-none} (expected $REPO_KEY_FPR)" >&2
+  exit 1
 fi
-log "Using $comp_pkg"
-cp -f "$comp_pkg" "$REPO_DIR/"
+
+mkdir -p "$PROFILE/airootfs/etc/pacman.d"
+cp -f "$KEY_FILE" "$PROFILE/airootfs/etc/pacman.d/cosmalia-repo.gpg"
+
+KEYRING="$PROFILE/airootfs/etc/pacman.d/gnupg"
+"${SUDO[@]}" install -d -m 700 "$KEYRING"
+"${SUDO[@]}" pacman-key --gpgdir "$KEYRING" --init
+"${SUDO[@]}" pacman-key --gpgdir "$KEYRING" --populate archlinux cachyos
+"${SUDO[@]}" pacman-key --gpgdir "$KEYRING" --add "$KEY_FILE"
+"${SUDO[@]}" pacman-key --gpgdir "$KEYRING" --lsign-key "$REPO_KEY_FPR"
+"${SUDO[@]}" gpgconf --homedir "$KEYRING" --kill all >/dev/null 2>&1 || true
+"${SUDO[@]}" find "$KEYRING" -type s -delete
+"${SUDO[@]}" chown -R "$(id -u):$(id -g)" "$KEYRING"
 
 # ---------------------------------------------------------------------------
-# 3. Generate pacman configs and create a local package repository.
+# 2. Generate pacman configs and expose the [cosmalia] repository.
 # ---------------------------------------------------------------------------
-# Build-time config: host mirrors + our local repo.  Drop host-only options
-# (DownloadUser, IgnorePkg, HoldPkg, eye candy) that do not belong in a chroot.
+# Build-time config: host mirrors + the signed Cosmalia repository.  Drop
+# host-only options (DownloadUser, IgnorePkg, HoldPkg, eye candy) that do not
+# belong in a chroot, and drop any existing [cosmalia] section so it can be
+# replaced with the canonical repository below.
 filter_pacman_conf() {
   sed -E \
     -e '/^DownloadUser[[:space:]]*=/d' \
@@ -92,7 +100,21 @@ filter_pacman_conf() {
     -e '/^ILoveCandy$/d' \
     -e '/^Color$/d' \
     -e '/^VerbosePkgLists$/d' \
-    "$1"
+    "$1" | awk '
+      /^\[cosmalia\][[:space:]]*$/ { skip = 1; next }
+      skip && /^\[/ { skip = 0 }
+      !skip { print }
+    '
+}
+
+append_cosmalia_repo() {
+  cat >>"$1" <<EOF
+
+# Signed Cosmalia packages (https://github.com/grigio/cosmalia-repo).
+[cosmalia]
+SigLevel = Required
+Server = $REPO_URL
+EOF
 }
 
 filter_pacman_conf /etc/pacman.conf > "$PROFILE/pacman.conf"
@@ -117,50 +139,22 @@ grep -q '^NoExtract = usr/share/locale/\*$' "$PROFILE/pacman.conf" || {
   echo "build.sh: failed to add NoExtract to [options] in $PROFILE/pacman.conf" >&2
   exit 1
 }
-cat >> "$PROFILE/pacman.conf" <<EOF
+append_cosmalia_repo "$PROFILE/pacman.conf"
 
-# Packages that are not in any CachyOS/Arch repository.
-[cosmalia]
-SigLevel = Optional TrustAll
-Server = file://$REPO_DIR
-EOF
-
-# Config shipped inside the live image (no local file:// repo).
+# Config shipped inside the live image and inherited by the installed system.
 filter_pacman_conf /etc/pacman.conf > "$PROFILE/airootfs/etc/pacman.conf"
+append_cosmalia_repo "$PROFILE/airootfs/etc/pacman.conf"
 mkdir -p "$PROFILE/airootfs/etc/pacman.d"
 cp -f /etc/pacman.d/*mirrorlist "$PROFILE/airootfs/etc/pacman.d/"
 
-# repo-add indexes every *.pkg.tar.zst in the directory, so packages left by
-# previous builds would ship in the image and slow down metadata parsing.
-# Keep only the most recently built file for each package name.
-prune_local_repo() {
-  local f name newest
-  for f in "$REPO_DIR"/*.pkg.tar.zst; do
-    [[ -e $f ]] || continue
-    name=$(basename "$f" .pkg.tar.zst | sed -E 's/-[0-9]+:.*$//; s/-[0-9][^-]*-[^-]+-[^-]+$//')
-    newest=$(find "$REPO_DIR" -maxdepth 1 -name "${name}-*.pkg.tar.zst" \
-      -printf '%T@ %p\n' | sort -rn | head -1 | cut -d' ' -f2-)
-    if [[ -n $newest && $f != "$newest" ]]; then
-      log "Pruning $(basename "$f") from the local repo (keeping $(basename "$newest"))"
-      rm -f "$f"
-    fi
-  done
-}
-prune_local_repo
-
-rm -f "$REPO_DIR/cosmalia.db.tar.gz" "$REPO_DIR/cosmalia.files.tar.gz"
-repo-add "$REPO_DIR/cosmalia.db.tar.gz" "$REPO_DIR"/*.pkg.tar.zst >/dev/null
-log "Local repository ready:"
-find "$REPO_DIR" -maxdepth 1 -name '*.pkg.tar.zst' -printf '    %f\n' | sort
-
 # ---------------------------------------------------------------------------
-# 4. Build the ISO.
+# 3. Build the ISO.
 # ---------------------------------------------------------------------------
 log "Running mkarchiso (work: $WORK_DIR, output: $OUT_DIR)"
 "${SUDO[@]}" env "PATH=$PATH" mkarchiso -v -w "$WORK_DIR" -o "$OUT_DIR" "$PROFILE"
 
 # ---------------------------------------------------------------------------
-# 5. Make the image isohybrid-bootable from USB on BIOS firmware.
+# 4. Make the image isohybrid-bootable from USB on BIOS firmware.
 #    mkarchiso embeds Limine's BIOS/UEFI El Torito images (see
 #    profile/limine/); this writes Limine's MBR stage as well, so the same
 #    ISO also boots when written raw to a stick.

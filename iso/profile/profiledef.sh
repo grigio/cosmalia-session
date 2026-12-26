@@ -28,6 +28,8 @@ airootfs_image_tool_options=('-comp' 'zstd' '-Xcompression-level' '9' '-b' '1M')
 file_permissions=(
   ["/etc/shadow"]="0:0:400"
   ["/etc/gshadow"]="0:0:400"
+  # Pre-seeded pacman keyring (copied without modes by mkarchiso).
+  ["/etc/pacman.d/gnupg/"]="0:0:700"
   ["/root"]="0:0:700"
   # /home/liveuser is created by mkarchiso from passwd + skel.
   ["/etc/sudoers.d/99-liveuser"]="0:0:440"

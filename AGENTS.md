@@ -36,5 +36,10 @@ This repository contains:
   `cosmalia-session-default` is the explicit opt-in.
 - The ISO is a CachyOS x86-64-v3 image; its kernel and userland require AVX2.
   See the compatibility notes in `README.md` before changing the base.
-- Generated outputs under `iso/out/`, `iso/local-repo/` and `iso/test-results/`
+- The ISO installs `cosmalia-session` and `cosmic-comp-traffic` from the
+  signed [cosmalia-repo](https://github.com/grigio/cosmalia-repo) repository
+  (`https://grigio.github.io/cosmalia-repo/x86_64`), and the installed system
+  keeps that repository configured for updates. Do not build those packages
+  into the ISO from local source trees or use a local file repository.
+- Generated outputs under `iso/out/`, `iso/cache/` and `iso/test-results/`
   are build/test artifacts, not source.
