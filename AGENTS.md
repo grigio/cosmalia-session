@@ -41,5 +41,9 @@ This repository contains:
   (`https://grigio.github.io/cosmalia-repo/x86_64`), and the installed system
   keeps that repository configured for updates. Do not build those packages
   into the ISO from local source trees or use a local file repository.
+- The ISO build must be self-contained: never rely on host pacman config,
+  keyring or cached state. `pacman -r`/`pacstrap` uses the host `GPGDir`
+  unless the build-time `pacman.conf` pins it to the seeded keyring; verify
+  in the minimal CI container, not only on a host already using `[cosmalia]`.
 - Generated outputs under `iso/out/`, `iso/cache/` and `iso/test-results/`
   are build/test artifacts, not source.

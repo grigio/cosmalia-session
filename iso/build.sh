@@ -97,6 +97,7 @@ filter_pacman_conf() {
     -e '/^DownloadUser[[:space:]]*=/d' \
     -e '/^IgnorePkg[[:space:]]*=/d' \
     -e '/^HoldPkg[[:space:]]*=/d' \
+    -e '/^GPGDir[[:space:]]*=/d' \
     -e '/^ILoveCandy$/d' \
     -e '/^Color$/d' \
     -e '/^VerbosePkgLists$/d' \
@@ -140,6 +141,23 @@ grep -q '^NoExtract = usr/share/locale/\*$' "$PROFILE/pacman.conf" || {
   exit 1
 }
 append_cosmalia_repo "$PROFILE/pacman.conf"
+
+# `pacman -r`/pacstrap reads /etc/pacman.d/gnupg on the build host by default,
+# even with -G and a pre-seeded airootfs keyring. Pin the build-time config to
+# the seeded keyring so the build works without host keyring state.
+awk -v gpgdir="$KEYRING" '
+  /^\[options\][[:space:]]*$/ {
+    print
+    print "GPGDir = " gpgdir
+    next
+  }
+  { print }
+' "$PROFILE/pacman.conf" >"$PROFILE/pacman.conf.gpgdir"
+mv "$PROFILE/pacman.conf.gpgdir" "$PROFILE/pacman.conf"
+grep -q "^GPGDir = $KEYRING$" "$PROFILE/pacman.conf" || {
+  echo "build.sh: failed to set GPGDir in $PROFILE/pacman.conf" >&2
+  exit 1
+}
 
 # Config shipped inside the live image and inherited by the installed system.
 filter_pacman_conf /etc/pacman.conf > "$PROFILE/airootfs/etc/pacman.conf"
