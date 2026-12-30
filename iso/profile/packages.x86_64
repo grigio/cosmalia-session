@@ -12,9 +12,10 @@ archlinux-keyring
 cachyos-keyring
 linux-firmware
 
-# --- Cosmalia session (signed [cosmalia] repo) ------------------------------
+# --- Cosmalia packages (signed [cosmalia] repo) ----------------------------
 cosmalia-session
 cosmic-comp-traffic
+tinyasr-blood
 noctalia
 cosmic-settings-daemon
 cosmic-settings
@@ -24,6 +25,8 @@ cosmic-icon-theme
 alacritty
 brave-origin-bin
 nautilus
+# Global caret typing for tinyasr-blood (listed as an optdepend there).
+wtype
 
 # --- tools used by the copied cosmic-comp shortcuts ------------------------
 playerctl

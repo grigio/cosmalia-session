@@ -60,7 +60,7 @@ cp -a "$WORK_DIR/boost191"/usr/lib/libboost_*.so.1.91.0 "$PROFILE/airootfs/usr/l
 #    the CachyOS/Arch packages and [cosmalia] are signature-checked during the
 #    build.  The same keyring and pacman.conf ship in the live image and are
 #    copied to disk by the installer, so pacman keeps updating
-#    cosmalia-session and cosmic-comp-traffic from [cosmalia] after install.
+#    the Cosmalia packages from [cosmalia] after install.
 # ---------------------------------------------------------------------------
 log "Fetching Cosmalia repository key"
 KEY_FILE="$WORK_DIR/cosmalia-repo.gpg"

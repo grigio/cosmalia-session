@@ -36,8 +36,9 @@ The ISO ships the **CachyOS installer** (Calamares) in offline mode: it installs
 this exact live environment to disk, with no downloads or extra packages. Pick
 **Install Cosmalia** in the app menu (or run `cosmalia-installer`); the installed
 system boots with **Limine** on both UEFI and BIOS and keeps the signed
-`[cosmalia]` repository configured, so `pacman -Syu` updates `cosmalia-session`
-and `cosmic-comp-traffic` from it. See
+`[cosmalia]` repository configured, so `pacman -Syu` updates the Cosmalia
+packages (`cosmalia-session`, `cosmic-comp-traffic`, `tinyasr-blood`) from it.
+See
 [iso/README.md](iso/README.md) for the full package list and QEMU test commands.
 
 ### CPU compatibility — x86-64-v3 / AVX2 required
@@ -75,9 +76,9 @@ build), or use a newer machine.
 <summary>Build the ISO yourself</summary>
 
 The host needs `archiso`, `mkinitcpio-archiso`, `squashfs-tools`, `limine` and
-`curl` (the build fetches `cosmalia-session` and `cosmic-comp-traffic` from the
-signed [Cosmalia repository](https://github.com/grigio/cosmalia-repo), plus
-Boost 1.91 into `cache/` for Calamares):
+`curl` (the build fetches the Cosmalia packages from the signed
+[Cosmalia repository](https://github.com/grigio/cosmalia-repo), plus Boost 1.91
+into `cache/` for Calamares):
 
 ```sh
 cd iso && ./build.sh      # -> iso/out/cosmalia-cachyos-*-x86_64.iso

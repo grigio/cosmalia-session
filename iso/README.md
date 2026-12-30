@@ -15,14 +15,15 @@ desktop (`cosmic-comp-traffic` compositor + Noctalia shell).
 - **Limine** boots the live ISO on both UEFI and BIOS (El Torito plus an
   isohybrid MBR for USB sticks); the installed system uses Limine too
 - CachyOS/Arch repos configured in the live system
-- `cosmalia-session` and `cosmic-comp-traffic` installed from the signed
+- `cosmalia-session`, `cosmic-comp-traffic` and `tinyasr-blood` installed from
+  the signed
   [Cosmalia package repository](https://github.com/grigio/cosmalia-repo)
   (`https://grigio.github.io/cosmalia-repo/x86_64`). `build.sh` verifies and
   imports the repository signing key at build time; `[cosmalia]` is configured
   with `SigLevel = Required` and stays in the installed system, so `pacman -Syu`
-  updates both packages from the repository
+  updates those packages from the repository
 - Noctalia, portals, pipewire/wireplumber, polkit, NetworkManager, Alacritty,
-  Nautilus (file manager), Brave
+  Nautilus (file manager), Brave, `wtype` (global typing for `tinyasr-blood`)
 - zram swap (`zram-size = min(ram/2, 4096)`, zstd) with `systemd-oomd` enabled
   in both the live and installed system
 - greetd + gtkgreet (in `cage`) as the login manager: `initial_session`
